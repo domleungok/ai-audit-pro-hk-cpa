@@ -1,5 +1,5 @@
-import React from 'react';
-import { UploadCloud, ShieldCheck, Plus } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { UploadCloud, ShieldCheck, Plus, Building2, Download } from 'lucide-react';
 
 const NAV_GROUPS = [
   {
@@ -59,11 +59,22 @@ export default function Sidebar({
   activeEngId,
   onSelectEngagement,
   onOpenNewModal,
+  onOpenOutputs,
   activeView,
   onSelectView,
   qc,
 }) {
   const schedStatus = qc?.schedule_status || {};
+
+  const groupedEngagements = useMemo(() => {
+    const map = new Map();
+    for (const eng of engagements || []) {
+      const g = eng.group_name || 'Standalone Clients';
+      if (!map.has(g)) map.set(g, []);
+      map.get(g).push(eng);
+    }
+    return Array.from(map.entries());
+  }, [engagements]);
 
   const dotClass = (wpId) => {
     const sev = schedStatus[wpId];
@@ -79,7 +90,7 @@ export default function Sidebar({
         <div className="brand-top">
           <div className="brand-monogram">APM</div>
           <div>
-            <div className="brand-title">AI-APM Workbench</div>
+            <div className="brand-title">AI-Audit Pro</div>
             <div className="brand-sub">HK CPA · SME-FRS / HKFRS</div>
           </div>
         </div>
@@ -87,7 +98,7 @@ export default function Sidebar({
 
       <div className="engagement-picker">
         <div className="picker-label">
-          <span>Client Engagement</span>
+          <span>Client / Subsidiary</span>
           <button
             id="btn-new-engagement"
             type="button"
@@ -103,16 +114,30 @@ export default function Sidebar({
           value={activeEngId}
           onChange={(e) => onSelectEngagement(e.target.value)}
         >
-          {engagements.map((eng) => (
-            <option key={eng.id} value={eng.id}>
-              {eng.title}
-            </option>
+          {groupedEngagements.map(([gName, items]) => (
+            <optgroup key={gName} label={gName}>
+              {items.map((eng) => (
+                <option key={eng.id} value={eng.id}>
+                  {eng.title}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </div>
 
       <nav className="sidebar-nav">
         <div className="nav-primary-actions">
+          <button
+            id="nav-clients"
+            type="button"
+            className={`nav-item ${activeView === 'CLIENTS' ? 'active' : ''}`}
+            onClick={() => onSelectView('CLIENTS')}
+          >
+            <Building2 size={15} />
+            <span className="nav-title">Clients &amp; Subsidiaries</span>
+            <span className="nav-code" style={{ marginLeft: 'auto', minWidth: 22 }}>{(engagements || []).length}</span>
+          </button>
           <button
             id="nav-dropzone"
             type="button"
@@ -135,6 +160,15 @@ export default function Sidebar({
                 qc?.critical_count > 0 ? 'critical' : qc?.failed_count > 0 ? 'high' : 'pass'
               }`}
             />
+          </button>
+          <button
+            id="nav-outputs"
+            type="button"
+            className="nav-item"
+            onClick={onOpenOutputs}
+          >
+            <Download size={15} />
+            <span className="nav-title">Audit Report &amp; Tax Forms</span>
           </button>
         </div>
 

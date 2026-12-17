@@ -573,6 +573,12 @@ def build_engagement_from_analysis(analysis: dict, mapping_overrides: dict[str, 
 
     data["meta"]["client_name"] = full_name
     data["meta"]["client_short"] = meta_in["client_name_en"][:30]
+    data["meta"]["group_name"] = "Standalone Clients"
+    data["meta"]["entity_type"] = "Standalone"
+    data["meta"]["parent_engagement_id"] = None
+    data["meta"]["ownership_pct"] = 100.0
+    data["meta"]["jurisdiction"] = "Hong Kong SAR"
+    data["meta"]["tax_code"] = "D-Code"
     data["meta"]["year_ended"] = meta_in["year_ended"]
     data["meta"]["fye_iso"] = meta_in["fye_iso"]
     data["meta"]["reviewed_by"] = ""

@@ -17,6 +17,12 @@ def _base_demo_client_data(mode: str = "draft") -> dict:
             "firm_subtitle": "Certified Public Accountants (Practising), Hong Kong — AI-Audit Pro Redacted Demo Binder",
             "client_name": "Apex NutriHealth (HK) Limited (銳峰營養健康(香港)有限公司) [REDACTED]",
             "client_short": "Apex NutriHealth (HK)",
+            "group_name": "Apex NutriHealth Group [Redacted]",
+            "entity_type": "Holding Company",
+            "parent_engagement_id": None,
+            "ownership_pct": 100.0,
+            "jurisdiction": "Hong Kong SAR",
+            "tax_code": "D-Code",
             "ird_file_no": "27/XXXX-XXXX (REDACTED)",
             "cr_no": "CR-XXXXXXX (REDACTED)",
             "br_no": "XXXX-XXXX-000-03-26-X (REDACTED)",
@@ -836,13 +842,77 @@ def _base_demo_client_data(mode: str = "draft") -> dict:
     return data
 
 
-# Backward-compatible alias for internal module imports
+def _build_demo_subsidiary() -> dict:
+    """Synthetic 100%-owned subsidiary under Apex NutriHealth Group to demonstrate multi-entity & IRD Form S1 connected-entity tax logic."""
+    d = _base_demo_client_data("golden")
+    d["meta"].update({
+        "client_name": "Apex NutriHealth (Macau) Trading Limited (銳峰澳門貿易有限公司) [REDACTED]",
+        "client_short": "Apex NutriHealth (Macau)",
+        "group_name": "Apex NutriHealth Group [Redacted]",
+        "entity_type": "Subsidiary",
+        "parent_engagement_id": "demo-client-a-draft",
+        "ownership_pct": 100.0,
+        "jurisdiction": "Macau SAR / HK Branch",
+        "tax_code": "D-Code",
+        "ird_file_no": "27/XXXX-9012 (REDACTED)",
+        "cr_no": "CR-XXXX901 (REDACTED)",
+        "br_no": "XXXX-XXXX-000-03-26-S (REDACTED)",
+        "status": "Active Subsidiary — Form S1 Connected (16.5%)",
+        "reviewed_by": "",
+        "partner_signoff": None,
+    })
+    # Smaller positive-net-assets subsidiary so BS Check = 0.00
+    d["a2"]["has_connected_entities_s1"] = True
+    d["a2"]["provisional_tax_paid"] = 45000.0
+    d["a2"]["exempt_bank_interest_deduct"] = True
+    d["c3"]["b9_nature_of_business"] = "100%-owned regional distribution subsidiary of Apex NutriHealth (HK) Limited [REDACTED]."
+    d["c8"]["turnover_pct"] = 2.5
+    d["j2"]["rows"] = [{"id": "sub-j2-1", "date": "2026-03-20", "counterparty": "Customer D (Macau) [Redacted]", "invoice_no": "MAC-260301", "ccy": "HKD", "fx_rate": 1.0, "orig_amount": 420000.0, "subsequent_status": "2026-04-12 (Settled)", "fy2025_hkd": 0.0, "vouched": True, "vouch_inv": True, "vouch_settle": True, "vouch_gl": True, "evidence_id": "ev-sub-j2-1"}]
+    d["j3"]["rows"] = []
+    d["j4"]["rows"] = [{"id": "sub-j4-1", "date": "2026-03-31", "counterparty": "Bonded Warehouse Deposit (Macau)", "invoice_no": "DEP-01", "ccy": "HKD", "fx_rate": 1.0, "orig_amount": 80000.0, "subsequent_status": "Active", "fy2025_hkd": 0.0}]
+    d["k1"]["rows"] = [{"id": "sub-k1-1", "date": "2026-03-31", "counterparty": "Bank B (Hong Kong)", "invoice_no": "XXX-XXX901-838 (HKD S/A)", "ccy": "HKD", "fx_rate": 1.0, "orig_amount": 1150000.0, "subsequent_status": "bs & C/₵ Agreed", "fy2025_hkd": 0.0, "vouched": True, "vouch_inv": True, "vouch_settle": True, "vouch_gl": True, "evidence_id": "ev-sub-k1-1"}]
+    d["l7"]["rows"] = [{"id": "sub-l7-1", "date": "2026-03-31", "counterparty": "Apex NutriHealth (HK) Limited [Intercompany]", "invoice_no": "IC-2603", "ccy": "HKD", "fx_rate": 1.0, "orig_amount": 350000.0, "subsequent_status": "Eliminate on Consolidation", "fy2025_hkd": 0.0}]
+    d["l6"]["rows"] = []
+    d["l4"]["rows"] = [{"id": "sub-l4-1", "date": "2026-03-31", "counterparty": "Accrued Audit & Secretarial Fee", "invoice_no": "ACC-01", "ccy": "HKD", "fx_rate": 1.0, "orig_amount": 18000.0, "subsequent_status": "Accrued", "fy2025_hkd": 0.0}]
+    d["l8"].update({"opening_2026": 0.0, "advances_2026": 120000.0, "repayments_2026": 0.0, "opening_2025": 0.0, "direct_confirmation_obtained": True, "financial_support_letter_signed": True})
+    d["p1"].update({"bf_2026": 0.0, "paid_2026": -45000.0})
+    d["ra"]["customers"] = [{"id": "sub-c1", "name": "Customer D (Macau) [Redacted]", "ccy": "HKD", "orig_amount": 8500000.0, "fx_rate": 1.0, "hkd_override": 8500000.0, "rpt_status": "Non-Related"}]
+    d["ra"]["suppliers"] = [{"id": "sub-s1", "name": "Apex NutriHealth (HK) Limited [Intercompany]", "ccy": "HKD", "orig_amount": 7200000.0, "fx_rate": 1.0, "hkd_override": 7200000.0, "rpt_status": "Related (Eliminate)"}]
+    d["ra_1"]["rows"] = [
+        {"id": "sub-v1", "test_type": "Sales", "date": "2026-03-20", "counterparty": "Customer D (Macau) [Redacted]", "invoice_no": "MAC-260301", "ccy": "HKD", "fx_rate": 1.0, "orig_amount": 420000.0, "vouch_inv": True, "vouch_settle": True, "vouch_gl": True, "evidence_id": "ev-sub-v1"},
+        {"id": "sub-v2", "test_type": "Purchase", "date": "2026-03-25", "counterparty": "Apex NutriHealth (HK) Limited [Intercompany]", "invoice_no": "IC-2603", "ccy": "HKD", "fx_rate": 1.0, "orig_amount": 350000.0, "vouch_inv": True, "vouch_settle": True, "vouch_gl": True, "evidence_id": "ev-sub-v2"},
+    ]
+    d["q_expenses"]["rows"] = [
+        {"id": "sub-q1", "ref": "Q3", "item": "Logistics & customs clearance", "details": "Macau bonded distribution", "category": "expense", "fy2026_hkd": 480000.0, "fy2025_hkd": 0.0, "linked_l4_id": None, "workdone": "Vouched"},
+        {"id": "sub-q2", "ref": "Q2", "item": "Audit & secretarial fees", "details": "Accrued in L4", "category": "expense", "fy2026_hkd": 18000.0, "fy2025_hkd": 0.0, "linked_l4_id": "sub-l4-1", "workdone": "Tied to L4"},
+        {"id": "sub-q3", "ref": "Q5", "item": "Bank interest income", "details": "Exempt Cap. 112AB", "category": "other_income", "fy2026_hkd": 6200.0, "fy2025_hkd": 0.0, "linked_l4_id": None, "workdone": "Agreed"},
+    ]
+    # Balance equation: CA = 420k+80k+1150k = 1,650,000. CL_pretax = 350k+18k+120k-45k = 443,000. Net_pretax = 1,207,000.
+    # PBT = 8,500,000 - 7,200,000 - 480,000 - 18,000 + 6,200 = 808,200.
+    # Share capital = 10,000 -> Retained b/f = 1,207,000 - 10,000 - 808,200 = 388,800.00!
+    d["o1"].update({"share_capital_2026": 10000.0, "share_capital_2025": 10000.0, "sole_shareholder": "Apex NutriHealth (HK) Limited — 100%"})
+    d["a4_extra"].update({"accumulated_losses_bf_2026": 388800.0, "accumulated_losses_bf_2025": 0.0})
+    d["a4_1_comparatives"] = {"turnover_2025": 0.0, "purchases_2025": 0.0, "bank_interest_2025": 0.0, "fx_gain_2025": 0.0, "opening_bank_fee_2025": 0.0, "taxation_2025": 0.0}
+    d["a3_1_sum"]["items"] = []
+    d["ra_2_cutoff"]["rows"] = []
+    d["l7_1_surl"]["rows"] = []
+    d["rpt"]["rows"] = [
+        {"id": "sub-rpt-1", "party_name": "Apex NutriHealth (HK) Limited [Parent]", "relationship": "Immediate Holding Company (100%)", "nature": "Intercompany purchases & payable (eliminate on consolidation)", "linked_l8": False, "fy2026_hkd": 350000.0, "fy2025_hkd": 0.0, "disclosure_complete": True, "action_required": "Confirmed intercompany balance"},
+    ]
+    return d
+
+
 def get_seed_engagements() -> list[dict]:
     return [
         {
             "id": "demo-client-a-draft",
             "title": "Client A [Redacted] — FY2026 Active Audit (Pre-QC)",
             "data": _base_demo_client_data("draft"),
+        },
+        {
+            "id": "demo-client-a-sub1",
+            "title": "↳ Apex NutriHealth (Macau) [Sub · 100%]",
+            "data": _build_demo_subsidiary(),
         },
         {
             "id": "demo-client-a-golden",

@@ -75,6 +75,9 @@ export const api = {
   exportPdfUrl: (id) => `${BASE}/api/engagements/${encodeURIComponent(id)}/export/pdf`,
   exportStatutoryDocxUrl: (id) => `${BASE}/api/engagements/${encodeURIComponent(id)}/export/statutory-docx`,
   exportStatutoryPdfUrl: (id) => `${BASE}/api/engagements/${encodeURIComponent(id)}/export/statutory-pdf`,
+  exportTaxCompPdfUrl: (id) => `${BASE}/api/engagements/${encodeURIComponent(id)}/export/tax-computation-pdf`,
+  exportBir51PdfUrl: (id) => `${BASE}/api/engagements/${encodeURIComponent(id)}/export/bir51-pdf`,
+  exportFilingPackZipUrl: (id) => `${BASE}/api/engagements/${encodeURIComponent(id)}/export/filing-pack-zip`,
   analyzeWorkbook: (file) => {
     const fd = new FormData();
     fd.append('file', file);

@@ -21,7 +21,7 @@ def build_html():
     init_db()
     DEPLOY_DIR.mkdir(parents=True, exist_ok=True)
 
-    eng_ids = ["demo-client-a-draft", "pacific-harbour-fy26-scratch", "demo-client-a-golden"]
+    eng_ids = ["demo-client-a-draft", "demo-client-a-sub1", "demo-client-a-golden", "pacific-harbour-fy26-scratch"]
     bundle = {}
     for eid in eng_ids:
         e = get_engagement(eid)
@@ -164,6 +164,8 @@ let state = {{
   vouch: null,
   showQC: false,
   showFS: false,
+  fsTab: "audit",
+  showNew: false,
   ingestedNote: ""
 }};
 
@@ -518,9 +520,7 @@ function render() {{
     <div class="modal-f"><span>${{qc.ready?'All Critical & High checks cleared — Ready for Partner Sign-Off':'Resolve exceptions before Partner Sign-Off'}}</span><div style="display:flex;gap:8px">${{qc.failed?`<button class="btn btn-navy" onclick="autoFix('ALL')">Auto-Remediate All (${{qc.failed}})</button>`:''}}<button class="btn btn-gold" ${{qc.crit>0?'disabled':''}} onclick="state.showQC=false;state.showFS=true;render()">Preview Statutory FS &amp; Print</button></div></div>
   </div></div>` : "";
 
-  const fsModal = state.showFS ? `<div class="modal-bg" onclick="state.showFS=false;render()"><div class="modal" onclick="event.stopPropagation()">
-    <div class="modal-h"><span>SME-FRS Statutory Financial Statements &amp; Independent Auditor's Report</span><button class="btn btn-sm" style="background:transparent;color:#fff" onclick="state.showFS=false;render()">✕</button></div>
-    <div class="modal-b" style="line-height:1.6">
+  const fsBody = state.fsTab === "audit" ? `
       <div style="text-align:center;border-bottom:2px solid var(--navy);padding-bottom:12px;margin-bottom:14px">
         <h2 style="margin:0;color:var(--navy)">${{d.meta.client_name}}</h2>
         <div style="font-size:12px;color:#475569">REPORTS AND FINANCIAL STATEMENTS FOR THE YEAR ENDED ${{d.meta.year_ended.toUpperCase()}} (SME-FRS · Cap. 622 s.359)</div>
@@ -529,15 +529,60 @@ function render() {{
       <p><b>Opinion:</b> In our opinion, the financial statements of ${{d.meta.client_short}} are prepared, in all material respects, in accordance with the Small and Medium-sized Entity Financial Reporting Standard ("SME-FRS") issued by the HKICPA and have been properly prepared in compliance with the Hong Kong Companies Ordinance (Cap. 622).</p>
       ${{c.isDeficit ? `<p><b>Material Uncertainty Related to Going Concern (HKSA 570):</b> As at ${{d.meta.year_ended}}, the Company had net liabilities of HK$${{fmt(Math.abs(c.netAssets))}}. The sole director has signed a Letter of Continuing Financial Support. Our opinion is not modified in respect of this matter.</p>` : ""}}
       <p><b>Audited Summary:</b> Turnover HK$${{fmt(c.turn)}} · Profit Before Tax HK$${{fmt(c.pbt)}} · Hong Kong Profits Tax (8.25%/16.5%) HK$${{fmt(c.finalTax,0)}} · Profit for the Year HK$${{fmt(c.pat)}} · ${{c.isDeficit?'Net Liabilities':'Net Assets'}} HK$${{fmt(c.netAssets)}}.</p>
-      <p style="margin-top:16px"><b>${{d.meta.firm_name_en}}</b><br/>Certified Public Accountants (Practising), Hong Kong</p>
+      <p style="margin-top:16px"><b>${{d.meta.firm_name_en}}</b><br/>Certified Public Accountants (Practising), Hong Kong</p>`
+    : state.fsTab === "tax" ? `
+      <h3 style="margin-top:0;color:var(--navy)">HONG KONG PROFITS TAX COMPUTATION — YA 2025/26 (SCHEDULE A2)</h3>
+      <p style="font-size:11.5px;color:#475569">Entity: <b>${{d.meta.client_name}}</b> · IRD: ${{d.meta.ird_file_no}} · ${{d.a2.has_connected_entities_s1?'Form S1 Connected (16.5% flat)':'Two-Tiered 8.25% / 16.5%'}}</p>
+      <div class="tbl-wrap"><table><thead><tr><th>Item</th><th class="n">Base</th><th class="n">Rate</th><th class="n">HK$</th></tr></thead><tbody>
+        <tr><td>Profit before taxation per audited accounts</td><td class="n">—</td><td class="n">—</td><td class="n">${{fmt(c.pbt)}}</td></tr>
+        <tr><td>Less: Exempt HK bank interest (Cap. 112AB)</td><td class="n">${{fmt(c.bankInt)}}</td><td class="n">Exempt</td><td class="n neg">${{fmt(-(d.a2.exempt_bank_interest_deduct?r0(c.bankInt):0),0)}}</td></tr>
+        <tr class="tot"><td colspan="3">ASSESSABLE PROFIT</td><td class="n">${{fmt(c.assess,0)}}</td></tr>
+        <tr><td>Tier 1 (First HK$2,000,000)</td><td class="n">${{fmt(c.t1Base,0)}}</td><td class="n">8.25%</td><td class="n">${{fmt(c.t1Tax,0)}}</td></tr>
+        <tr><td>Tier 2 (Remainder / Connected S1)</td><td class="n">${{fmt(c.t2Base,0)}}</td><td class="n">16.50%</td><td class="n">${{fmt(c.t2Tax,0)}}</td></tr>
+        <tr><td>Less: 2025/26 One-off Reduction (cap HK$3,000)</td><td class="n">—</td><td class="n">100%</td><td class="n neg">${{fmt(-c.red,0)}}</td></tr>
+        <tr class="tot"><td colspan="3">FINAL PROFITS TAX PAYABLE (PAJ-01)</td><td class="n">${{fmt(c.finalTax,0)}}</td></tr>
+      </tbody></table></div>`
+    : `
+      <div class="alert am" style="margin-bottom:10px"><div><b>DRAFT TRANSCRIPTION COPY — NOT AN OFFICIAL IRD RETURN.</b> Transcribe verified boxes to IRD Form BIR51 / eTAX.</div></div>
+      <h3 style="margin-top:0;color:#14532d">IRD FORM B.I.R. 51 — PROFITS TAX RETURN (CORPORATIONS) · YA 2025/26</h3>
+      <div class="tbl-wrap"><table><thead><tr><th>Box</th><th>BIR51 Description</th><th class="n">Value (HK$)</th></tr></thead><tbody>
+        <tr><td><b>1.1</b></td><td>Assessable Profits for YA 2025/26</td><td class="n"><b>${{fmt(c.assess,0)}}</b></td></tr>
+        <tr><td><b>1.4</b></td><td>Two-tiered profits tax rates elected?</td><td class="n">${{d.a2.has_connected_entities_s1?'NO (Form S1)':'YES'}}</td></tr>
+        <tr><td><b>3.1</b></td><td>Gross income / Turnover</td><td class="n">${{fmt(c.turn,0)}}</td></tr>
+        <tr><td><b>3.2</b></td><td>Cost of sales / goods sold</td><td class="n">${{fmt(c.purch,0)}}</td></tr>
+        <tr><td><b>3.3</b></td><td>Gross profit</td><td class="n">${{fmt(c.gp,0)}}</td></tr>
+        <tr><td><b>3.4</b></td><td>Interest income (Cap. 112AB exempt)</td><td class="n">${{fmt(c.bankInt,0)}}</td></tr>
+        <tr><td><b>3.5</b></td><td>Profit before tax per audited accounts</td><td class="n">${{fmt(c.pbt,0)}}</td></tr>
+        <tr><td><b>3.9</b></td><td>Net assets / (liabilities) &amp; Total equity</td><td class="n">${{fmt(c.netAssets,0)}}</td></tr>
+        <tr><td><b>4.1</b></td><td>Supplementary Form S1 (Connected Entities)</td><td class="n">${{d.a2.has_connected_entities_s1?'REQUIRED':'N/A'}}</td></tr>
+        <tr><td><b>7.1</b></td><td>Auditor</td><td class="n">${{d.meta.firm_name_en}}</td></tr>
+      </tbody></table></div>`;
+
+  const fsModal = state.showFS ? `<div class="modal-bg" onclick="state.showFS=false;render()"><div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-h"><span>Exports &amp; IRD Tax Filing Center (Audit Report · Tax Comp · BIR51)</span><button class="btn btn-sm" style="background:transparent;color:#fff" onclick="state.showFS=false;render()">✕</button></div>
+    <div style="display:flex;gap:6px;padding:10px 18px;background:#f1f5f9;border-bottom:1px solid var(--border)">
+      <button class="btn btn-sm ${{state.fsTab==='audit'?'btn-navy':'btn-out'}}" onclick="state.fsTab='audit';render()">1. Audit Report &amp; FS</button>
+      <button class="btn btn-sm ${{state.fsTab==='tax'?'btn-navy':'btn-out'}}" onclick="state.fsTab='tax';render()">2. Tax Computation (A2)</button>
+      <button class="btn btn-sm ${{state.fsTab==='bir51'?'btn-navy':'btn-out'}}" onclick="state.fsTab='bir51';render()">3. Draft IRD BIR51 Form</button>
     </div>
-    <div class="modal-f"><span>For editable Word (.docx) &amp; Excel (.xlsx), deploy the Docker/Cloud Full-Stack build.</span><div style="display:flex;gap:8px"><button class="btn btn-out" onclick="exportCSV()">Download Summary CSV</button><button class="btn btn-navy" onclick="window.print()">Print / Save PDF</button></div></div>
+    <div class="modal-b" style="line-height:1.55">${{fsBody}}</div>
+    <div class="modal-f"><span>Full-stack Docker/Render build also exports Word (.docx), Excel (.xlsx) &amp; 1-click ZIP.</span><div style="display:flex;gap:8px"><button class="btn btn-out" onclick="exportCSV()">Download CSV</button><button class="btn btn-navy" onclick="window.print()">Print / Save PDF</button></div></div>
+  </div></div>` : "";
+
+  const newModal = state.showNew ? `<div class="modal-bg" onclick="state.showNew=false;render()"><div class="modal" style="max-width:480px" onclick="event.stopPropagation()">
+    <div class="modal-h"><span>New Client / Subsidiary (Demo)</span><button class="btn btn-sm" style="background:transparent;color:#fff" onclick="state.showNew=false;render()">✕</button></div>
+    <div class="modal-b" style="display:flex;flex-direction:column;gap:10px">
+      <label style="font-size:11.5px;font-weight:700">Company Legal Name<input id="nc-name" style="width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:5px" placeholder="e.g. Victoria Harbour Logistics Ltd"/></label>
+      <label style="font-size:11.5px;font-weight:700">Entity Role<select id="nc-role" style="width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:5px"><option>Standalone</option><option>Holding Company</option><option>Subsidiary</option></select></label>
+      <label style="font-size:11.5px;font-weight:700">Client Group Name<input id="nc-grp" style="width:100%;margin-top:4px;padding:7px;border:1px solid #cbd5e1;border-radius:5px" value="${{d.meta.group_name||'Standalone Clients'}}"/></label>
+    </div>
+    <div class="modal-f"><span style="font-size:11px;color:#64748b">Adds a clean binder to this session</span><button class="btn btn-em" onclick="(function(){{const nm=document.getElementById('nc-name').value.trim();if(!nm)return;const rl=document.getElementById('nc-role').value;const gp=document.getElementById('nc-grp').value.trim()||'Standalone Clients';const id='demo-'+Date.now();const base=JSON.parse(JSON.stringify(INITIAL_ENGAGEMENTS['demo-client-a-sub1']||Object.values(INITIAL_ENGAGEMENTS)[0]));base.id=id;base.title=(rl==='Subsidiary'?'↳ ':'')+nm.slice(0,26)+(rl==='Subsidiary'?' [Sub · 100%]':' — FY2026');base.data.meta.client_name=nm+' [DEMO]';base.data.meta.client_short=nm.slice(0,26);base.data.meta.entity_type=rl;base.data.meta.group_name=gp;base.data.meta.ird_file_no='27/XXXX-NEW (DEMO)';base.data.a2.has_connected_entities_s1=(rl==='Subsidiary');state.engagements[id]=base;state.activeId=id;state.showNew=false;state.view='INDEX';render();}})()">Create</button></div>
   </div></div>` : "";
 
   document.getElementById("app").innerHTML = `
     <aside class="side">
       <div class="brand"><div class="mono-badge">PRO</div><div><div style="font-weight:800;font-size:14.5px">AI-Audit Pro</div><div class="offline-tag">Portable Offline Demo</div></div></div>
-      <div class="picker"><label>Client Engagement</label><select onchange="state.activeId=this.value;state.vouch=null;render()">
+      <div class="picker"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px"><label style="margin:0">Client / Subsidiary</label><button class="btn btn-sm" style="background:rgba(198,165,94,.25);color:#fde68a;padding:2px 6px;font-size:10px" onclick="state.showNew=true;render()">+ New / Sub</button></div><select onchange="state.activeId=this.value;state.vouch=null;render()">
         ${{Object.values(state.engagements).map(e=>`<option value="${{e.id}}" ${{e.id===state.activeId?'selected':''}}>${{e.title}}</option>`).join("")}}
       </select></div>
       <nav class="nav">
@@ -548,18 +593,18 @@ function render() {{
     </aside>
     <div class="main">
       <header class="top">
-        <div class="top-l"><h1>${{d.meta.client_name}}</h1><div class="sub">IRD: ${{d.meta.ird_file_no}} · FYE: ${{d.meta.year_ended}} · ${{d.meta.framework}}</div></div>
+        <div class="top-l"><h1>${{d.meta.client_name}}</h1><div class="sub">${{d.meta.entity_type||'Standalone'}} · IRD: ${{d.meta.ird_file_no}} · FYE: ${{d.meta.year_ended}}</div></div>
         <div class="top-r">
           <span class="chip ${{Math.abs(c.bsCheck)<0.05?'ok':'cr'}}">BS Check: ${{fmt(c.bsCheck)}}</span>
           ${{c.isDeficit?`<span class="chip cr">Net Liab: HK$${{fmt(c.netAssets)}}</span>`:`<span class="chip ok">Net Assets: HK$${{fmt(c.netAssets)}}</span>`}}
           <button class="btn btn-qc ${{qc.failed?'':'clean'}}" onclick="state.showQC=true;render()">Run Partner QC (${{qc.failed?qc.failed+' Exc':'14/14'}})</button>
-          <button class="btn btn-gold" onclick="state.showFS=true;render()">Statutory FS</button>
+          <button class="btn btn-gold" onclick="state.showFS=true;render()">Exports &amp; Tax Forms</button>
           <button class="btn btn-out" onclick="exportCSV()">CSV</button>
         </div>
       </header>
       <div class="body"><main class="canvas">${{mainHtml}}</main>${{vouchHtml}}</div>
     </div>
-    ${{qcModal}}${{fsModal}}
+    ${{qcModal}}${{fsModal}}${{newModal}}
   `;
 }}
 render();

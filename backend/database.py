@@ -55,19 +55,29 @@ def init_db():
 def list_engagements() -> list[dict]:
     conn = get_conn()
     rows = conn.execute(
-        "SELECT id, title, updated_at, data_json FROM engagements ORDER BY CASE WHEN id='demo-client-a-draft' THEN 0 WHEN id='pacific-harbour-fy26-scratch' THEN 1 WHEN id='demo-client-a-golden' THEN 2 ELSE 3 END, updated_at DESC"
+        "SELECT id, title, updated_at, data_json FROM engagements ORDER BY CASE WHEN id='demo-client-a-draft' THEN 0 WHEN id='demo-client-a-sub1' THEN 1 WHEN id='demo-client-a-golden' THEN 2 WHEN id='pacific-harbour-fy26-scratch' THEN 3 ELSE 4 END, updated_at DESC"
     ).fetchall()
     conn.close()
     res = []
     for r in rows:
         d = json.loads(r["data_json"])
+        meta = d.get("meta", {})
         res.append(
             {
                 "id": r["id"],
                 "title": r["title"],
-                "client_name": d.get("meta", {}).get("client_name", r["title"]),
-                "year_ended": d.get("meta", {}).get("year_ended", ""),
-                "status": d.get("meta", {}).get("status", "Draft"),
+                "client_name": meta.get("client_name", r["title"]),
+                "client_short": meta.get("client_short", r["title"][:28]),
+                "ird_file_no": meta.get("ird_file_no", ""),
+                "year_ended": meta.get("year_ended", ""),
+                "status": meta.get("status", "Draft"),
+                "group_name": meta.get("group_name", "Standalone Clients"),
+                "entity_type": meta.get("entity_type", "Standalone"),
+                "parent_engagement_id": meta.get("parent_engagement_id"),
+                "ownership_pct": meta.get("ownership_pct", 100.0),
+                "jurisdiction": meta.get("jurisdiction", "Hong Kong SAR"),
+                "tax_code": meta.get("tax_code", "D-Code"),
+                "has_connected_s1": bool(d.get("a2", {}).get("has_connected_entities_s1", False)),
                 "updated_at": r["updated_at"],
             }
         )

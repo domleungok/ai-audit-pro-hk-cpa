@@ -3,19 +3,19 @@ import {
   ShieldAlert,
   ShieldCheck,
   Award,
-  FileSpreadsheet,
-  FileText,
+  Download,
   RotateCcw,
   CheckCircle2,
   AlertTriangle,
 } from 'lucide-react';
-import { api, fmtHKD } from '../api';
+import { fmtHKD } from '../api';
 
 export default function TopBar({
   engagement,
   saving,
   onRunQC,
   onOpenSignOff,
+  onOpenOutputs,
   onReset,
 }) {
   if (!engagement) return null;
@@ -32,11 +32,17 @@ export default function TopBar({
         <div className="topbar-client">
           <h1>{meta.client_name}</h1>
           <div className="topbar-meta">
+            <span>{meta.entity_type || 'Standalone'}</span>
+            {meta.group_name && meta.group_name !== 'Standalone Clients' && (
+              <>
+                <span>·</span>
+                <span>{meta.group_name}</span>
+              </>
+            )}
+            <span>·</span>
             <span>IRD: {meta.ird_file_no}</span>
             <span>·</span>
             <span>FYE: {meta.year_ended}</span>
-            <span>·</span>
-            <span>{meta.framework}</span>
             {saving && <span style={{ color: '#0369a1', fontWeight: 700 }}>· Saving…</span>}
           </div>
         </div>
@@ -61,7 +67,7 @@ export default function TopBar({
           onClick={onRunQC}
         >
           {hasExceptions ? <ShieldAlert size={14} /> : <ShieldCheck size={14} />}
-          Run Partner QC Review
+          Run Partner QC
           <span className="badge-count">
             {hasExceptions ? `${qc.failed_count} Exc` : `${qc.passed_count}/${qc.total_checks}`}
           </span>
@@ -74,41 +80,19 @@ export default function TopBar({
           onClick={onOpenSignOff}
         >
           <Award size={14} />
-          {isSignedOff ? 'Signed Off' : 'Partner Sign-Off'}
+          {isSignedOff ? 'Signed Off' : 'Sign-Off'}
         </button>
 
-        <a
-          id="btn-export-statutory-docx"
+        <button
+          id="btn-open-outputs"
+          type="button"
           className="btn btn-primary"
-          href={api.exportStatutoryDocxUrl(engagement.id)}
-          download
-          title="Export SME-FRS Statutory Financial Statements & Independent Auditor's Report (.docx)"
+          onClick={onOpenOutputs}
+          title="Download Audit Report (.docx/.pdf), HK Profits Tax Comp (.pdf), Draft IRD BIR51 (.pdf), Excel Binder (.xlsx) & Complete ZIP"
         >
-          <FileText size={13} />
-          FS .docx
-        </a>
-
-        <a
-          id="btn-export-excel"
-          className="btn btn-outline"
-          href={api.exportExcelUrl(engagement.id)}
-          download
-          title="Export Multi-Sheet Golden Master Excel (.xlsx) with Live Formulas"
-        >
-          <FileSpreadsheet size={13} />
-          .xlsx
-        </a>
-
-        <a
-          id="btn-export-pdf"
-          className="btn btn-outline"
-          href={api.exportStatutoryPdfUrl(engagement.id)}
-          download
-          title="Export SME-FRS Statutory Financial Statements & Auditor's Report (.pdf)"
-        >
-          <FileText size={13} />
-          FS .pdf
-        </a>
+          <Download size={13} />
+          Exports &amp; Tax Filing
+        </button>
 
         {(engagement.id === 'demo-client-a-draft' || engagement.id === 'demo-client-a-golden') && (
           <button

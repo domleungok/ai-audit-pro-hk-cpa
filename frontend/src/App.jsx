@@ -7,6 +7,8 @@ import EvidenceVouchingDrawer from './components/EvidenceVouchingDrawer';
 import PartnerQCModal from './components/PartnerQCModal';
 import PartnerSignOffModal from './components/PartnerSignOffModal';
 import NewEngagementModal from './components/NewEngagementModal';
+import OutputsModal from './components/OutputsModal';
+import ClientPortfolioView from './components/ClientPortfolioView';
 import IndexSchedule from './components/schedules/IndexSchedule';
 import B1AMLCompliance from './components/schedules/B1AMLCompliance';
 import C3PlanningMemo from './components/schedules/C3PlanningMemo';
@@ -32,7 +34,13 @@ const VOUCH_WPS = new Set(['RA-1', 'J2', 'K1']);
 
 export default function App() {
   const [engagements, setEngagements] = useState([]);
-  const [activeEngId, setActiveEngId] = useState('');
+  const [activeEngId, setActiveEngId] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('eng') || '';
+    } catch {
+      return '';
+    }
+  });
   const [engagement, setEngagement] = useState(null);
   const [activeView, setActiveView] = useState('INDEX');
   const [saving, setSaving] = useState(false);
@@ -40,6 +48,8 @@ export default function App() {
   const [showQCModal, setShowQCModal] = useState(false);
   const [showSignOffModal, setShowSignOffModal] = useState(false);
   const [showNewModal, setShowNewModal] = useState(false);
+  const [newModalParent, setNewModalParent] = useState(null);
+  const [showOutputsModal, setShowOutputsModal] = useState(false);
   const [toast, setToast] = useState('');
 
   const saveTimerRef = useRef(null);
@@ -53,11 +63,12 @@ export default function App() {
 
   const refreshList = useCallback(async (selectId) => {
     const res = await api.listEngagements();
-    setEngagements(res.engagements || []);
+    const list = res.engagements || [];
+    setEngagements(list);
     if (selectId) {
       setActiveEngId(selectId);
-    } else if (res.engagements?.length) {
-      setActiveEngId((prev) => prev || res.engagements[0].id);
+    } else if (list.length) {
+      setActiveEngId((prev) => (prev && list.some((e) => e.id === prev) ? prev : list[0].id));
     }
   }, []);
 
@@ -207,6 +218,26 @@ export default function App() {
     }
 
     switch (activeView) {
+      case 'CLIENTS':
+        return (
+          <ClientPortfolioView
+            engagements={engagements}
+            activeEngId={activeEngId}
+            onSelectEngagement={(id) => {
+              setActiveEngId(id);
+              setActiveView('INDEX');
+              setVouchTarget(null);
+            }}
+            onOpenNewClient={() => {
+              setNewModalParent(null);
+              setShowNewModal(true);
+            }}
+            onAddSubsidiary={(parentEng) => {
+              setNewModalParent(parentEng);
+              setShowNewModal(true);
+            }}
+          />
+        );
       case 'DROPZONE':
         return (
           <DropzoneView
@@ -396,8 +427,19 @@ export default function App() {
         onSelectEngagement={(id) => {
           setActiveEngId(id);
           setVouchTarget(null);
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.set('eng', id);
+            window.history.replaceState({}, '', url.toString());
+          } catch {
+            // ignore
+          }
         }}
-        onOpenNewModal={() => setShowNewModal(true)}
+        onOpenNewModal={() => {
+          setNewModalParent(null);
+          setShowNewModal(true);
+        }}
+        onOpenOutputs={() => setShowOutputsModal(true)}
         activeView={activeView}
         onSelectView={handleSelectView}
         qc={engagement?.qc}
@@ -409,6 +451,7 @@ export default function App() {
           saving={saving}
           onRunQC={handleRunQC}
           onOpenSignOff={() => setShowSignOffModal(true)}
+          onOpenOutputs={() => setShowOutputsModal(true)}
           onReset={handleReset}
         />
 
@@ -445,9 +488,22 @@ export default function App() {
         />
       )}
 
+      {showOutputsModal && engagement && (
+        <OutputsModal
+          engagement={engagement}
+          onClose={() => setShowOutputsModal(false)}
+          onOpenSignOff={() => setShowSignOffModal(true)}
+        />
+      )}
+
       {showNewModal && (
         <NewEngagementModal
-          onClose={() => setShowNewModal(false)}
+          engagements={engagements}
+          defaultParent={newModalParent}
+          onClose={() => {
+            setShowNewModal(false);
+            setNewModalParent(null);
+          }}
           onCreate={handleCreateEngagement}
         />
       )}

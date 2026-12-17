@@ -2,6 +2,7 @@
 import copy
 import io
 import uuid
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,7 @@ from pdf_evidence import ensure_seed_evidence_pdfs, generate_bank_statement_pdf,
 from qc_engine import apply_autofix, run_partner_qc
 from seed_data import _base_demo_client_data, get_seed_engagements
 from statutory_reports import export_statutory_docx, export_statutory_pdf
+from tax_forms import export_bir51_draft_pdf, export_tax_computation_pdf
 
 # In-memory cache of analyzed multi-sheet client workbooks awaiting auditor CoA confirmation
 PENDING_ANALYSES: dict[str, dict[str, Any]] = {}
@@ -94,6 +96,13 @@ class NewEngagementReq(BaseModel):
     year_ended: str = "31 March 2026"
     fye_iso: str = "2026-03-31"
     framework: str = "SME-FRS (HKICPA) / Cap. 622 s.359"
+    group_name: str = "Standalone Clients"
+    entity_type: str = "Standalone"
+    parent_engagement_id: str | None = None
+    ownership_pct: float = 100.0
+    jurisdiction: str = "Hong Kong SAR"
+    tax_code: str = "D-Code"
+    has_connected_s1: bool = False
     clone_template: bool = False
 
 
@@ -147,17 +156,33 @@ def api_list_engagements():
 def api_create_engagement(req: NewEngagementReq):
     eng_id = f"eng-{uuid.uuid4().hex[:8]}"
     base = _base_demo_client_data("golden" if req.clone_template else "draft")
+    group_name = req.group_name.strip() or "Standalone Clients"
+    if req.parent_engagement_id:
+        parent = get_engagement(req.parent_engagement_id)
+        if parent:
+            group_name = parent["data"].get("meta", {}).get("group_name") or group_name
+
+    base["meta"].update({
+        "client_name": req.client_name,
+        "client_short": req.client_name[:28],
+        "ird_file_no": req.ird_file_no,
+        "year_ended": req.year_ended,
+        "fye_iso": req.fye_iso,
+        "framework": req.framework,
+        "group_name": group_name,
+        "entity_type": req.entity_type,
+        "parent_engagement_id": req.parent_engagement_id,
+        "ownership_pct": req.ownership_pct,
+        "jurisdiction": req.jurisdiction,
+        "tax_code": req.tax_code,
+        "partner_signoff": None,
+    })
+    base["a2"]["has_connected_entities_s1"] = bool(req.has_connected_s1 or req.entity_type in ("Subsidiary", "Associate"))
+
     if not req.clone_template:
         # Clean blank engagement ready for Bulk Dropzone Ingestion
-        base["meta"]["client_name"] = req.client_name
-        base["meta"]["client_short"] = req.client_name[:28]
-        base["meta"]["ird_file_no"] = req.ird_file_no
-        base["meta"]["year_ended"] = req.year_ended
-        base["meta"]["fye_iso"] = req.fye_iso
-        base["meta"]["framework"] = req.framework
         base["meta"]["reviewed_by"] = ""
-        base["meta"]["partner_signoff"] = None
-        base["meta"]["status"] = "New Engagement — Awaiting Ingestion"
+        base["meta"]["status"] = f"New {req.entity_type} — Awaiting Ingestion"
         for k in base["header_indices"]:
             base["header_indices"][k] = k
         base["j2"]["rows"] = []
@@ -179,16 +204,11 @@ def api_create_engagement(req: NewEngagementReq):
         base["a4_extra"]["accumulated_losses_bf_2025"] = 0.0
         base["c3"]["b7_chargeable_code"] = f"YE-{req.fye_iso}-AUDIT"
         base["c3"]["b9_activity_status"] = "Active"
-        base["c3"]["b9_nature_of_business"] = "SME trading & operations — upload Trial Balance & supporting PDFs in Bulk Dropzone."
-    else:
-        base["meta"]["client_name"] = req.client_name
-        base["meta"]["client_short"] = req.client_name[:28]
-        base["meta"]["ird_file_no"] = req.ird_file_no
-        base["meta"]["year_ended"] = req.year_ended
-        base["meta"]["fye_iso"] = req.fye_iso
-        base["meta"]["partner_signoff"] = None
+        base["c3"]["b9_nature_of_business"] = f"{req.entity_type} ({req.jurisdiction}) — upload Trial Balance & supporting PDFs in Bulk Dropzone."
 
-    title = f"{req.client_name[:34]} — FY{req.fye_iso[:4]}"
+    prefix = f"↳ " if req.entity_type == "Subsidiary" else ""
+    suffix = f" [Sub · {int(req.ownership_pct)}%]" if req.entity_type == "Subsidiary" else f" — FY{req.fye_iso[:4]}"
+    title = f"{prefix}{req.client_name[:28]}{suffix}"
     save_engagement(eng_id, title, base)
     if req.clone_template:
         ensure_seed_evidence_pdfs(eng_id, base)
@@ -525,6 +545,61 @@ def api_export_statutory_pdf(eng_id: str):
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@app.get("/api/engagements/{eng_id}/export/tax-computation-pdf")
+def api_export_tax_comp_pdf(eng_id: str):
+    eng = get_engagement(eng_id)
+    if not eng:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    _ensure_phase2_keys(eng_id, eng["data"])
+    pdf_bytes = export_tax_computation_pdf(eng["data"])
+    fname = f"HK_Profits_Tax_Computation_{eng_id}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@app.get("/api/engagements/{eng_id}/export/bir51-pdf")
+def api_export_bir51_pdf(eng_id: str):
+    eng = get_engagement(eng_id)
+    if not eng:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    _ensure_phase2_keys(eng_id, eng["data"])
+    pdf_bytes = export_bir51_draft_pdf(eng["data"])
+    fname = f"IRD_Form_BIR51_Draft_Checksheet_{eng_id}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@app.get("/api/engagements/{eng_id}/export/filing-pack-zip")
+def api_export_filing_pack_zip(eng_id: str):
+    """Bundle all 6 statutory audit & IRD tax filing deliverables into one downloadable ZIP archive."""
+    eng = get_engagement(eng_id)
+    if not eng:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    _ensure_phase2_keys(eng_id, eng["data"])
+    d = eng["data"]
+    zbuf = io.BytesIO()
+    with zipfile.ZipFile(zbuf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(f"1_Audit_Report_and_Statutory_FS_{eng_id}.pdf", export_statutory_pdf(d))
+        zf.writestr(f"1_Audit_Report_and_Statutory_FS_{eng_id}.docx", export_statutory_docx(d))
+        zf.writestr(f"2_HK_Profits_Tax_Computation_{eng_id}.pdf", export_tax_computation_pdf(d))
+        zf.writestr(f"3_IRD_Form_BIR51_Draft_Checksheet_{eng_id}.pdf", export_bir51_draft_pdf(d))
+        zf.writestr(f"4_Working_Paper_Binder_{eng_id}.xlsx", export_excel_binder(d))
+        zf.writestr(f"5_Partner_QC_Review_Report_{eng_id}.pdf", export_pdf_report(d))
+    zbuf.seek(0)
+    fname = f"AI-Audit-Pro_Complete_Filing_Pack_{eng_id}.zip"
+    return StreamingResponse(
+        zbuf,
+        media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )
 
