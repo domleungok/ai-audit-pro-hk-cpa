@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: ai-audit-pro-hk-cpa
+    runtime: docker
+    plan: starter
+    region: singapore
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: 8000
+    disk:
+      name: ai-audit-pro-data
+      mountPath: /app/data
+      sizeGB: 2

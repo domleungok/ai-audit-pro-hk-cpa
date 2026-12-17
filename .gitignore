@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.py[cod]
+*.sqlite3
+data/ai_apm.db
+data/evidence/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+.DS_Store
+*.log
